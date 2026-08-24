@@ -1,0 +1,835 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Fábrica de eBooks Premium con IA</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Replace html2pdf bundle with direct dependencies to expose them globally -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Playfair+Display:wght@700;900&family=Lato:ital,wght@0,300;0,400;0,700;1,300&family=Source+Code+Pro:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    body { font-family: 'Inter', sans-serif; background: #080810; color: #f0f0f5; margin: 0; }
+    .gradient-text { background: linear-gradient(135deg,#818cf8,#22d3ee); -webkit-background-clip:text; -webkit-text-fill-color:transparent; }
+    #preview-container { overflow-y: auto; max-height: 80vh; background: #0a0a14; }
+
+    /* ======= BOOK STYLES ======= */
+    .pdf-page { width:816px; box-sizing:border-box; page-break-after:always; position:relative; font-family:'Lato',Arial,sans-serif; background:#fff; }
+    .pdf-cover { min-height:1056px; background:linear-gradient(145deg,#05050f 0%,#0c0c2e 45%,#080814 100%); display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:80px 70px; position:relative; overflow:hidden; }
+    .pdf-toc { min-height:1056px; padding:72px 80px; background:#fafafa; }
+    .pdf-chapter-opener { min-height:1056px; background:linear-gradient(145deg,#0f0f2e 0%,#1a0a3e 50%,#0a0a1a 100%); display:flex; flex-direction:column; align-items:flex-start; justify-content:center; padding:80px; position:relative; overflow:hidden; }
+    .pdf-content { padding:56px 80px 80px 80px; background:#fff; color:#1a1a2e; }
+
+    .cv-title { font-family:'Playfair Display',serif; font-size:58px; font-weight:900; color:#fff; line-height:1.1; margin-bottom:20px; }
+    .cv-subtitle { font-size:16px; letter-spacing:3px; color:#a5b4fc; text-transform:uppercase; margin-bottom:14px; }
+    .cv-badge { display:inline-block; background:rgba(99,102,241,0.25); border:1px solid rgba(99,102,241,0.4); border-radius:50px; padding:8px 24px; font-size:12px; font-weight:700; color:#c7d2fe; letter-spacing:3px; text-transform:uppercase; margin-top:40px; }
+
+    .ch-num { font-size:100px; font-weight:900; color:rgba(99,102,241,0.15); line-height:1; margin-bottom:-20px; }
+    .ch-label { font-size:11px; font-weight:800; letter-spacing:5px; color:#818cf8; text-transform:uppercase; margin-bottom:12px; }
+    .ch-title { font-family:'Playfair Display',serif; font-size:44px; font-weight:900; color:#fff; line-height:1.2; margin-bottom:16px; }
+    .ch-desc { font-size:15px; color:rgba(255,255,255,0.55); line-height:1.8; max-width:560px; }
+
+    .sec-divider { width:48px; height:3px; background:linear-gradient(90deg,#6366f1,#22d3ee); border-radius:2px; margin:18px 0 28px 0; }
+    .pdf-h2 { font-family:'Playfair Display',serif; font-size:26px; font-weight:700; color:#1e1b4b; margin:38px 0 14px 0; }
+    .pdf-h3 { font-size:15px; font-weight:800; color:#312e81; margin:24px 0 8px 0; }
+    .pdf-p { font-size:13.5px; line-height:1.9; color:#374151; margin-bottom:14px; text-align:justify; }
+    .pdf-intro-p { font-size:15px; line-height:1.9; color:#374151; margin-bottom:16px; }
+
+    /* PROMPT CARD */
+    .prompt-card { border:2px solid #e0e7ff; border-radius:16px; margin:32px 0; overflow:hidden; page-break-inside:avoid; }
+    .prompt-card-header { background:linear-gradient(135deg,#1e1b4b,#312e81); padding:20px 28px; display:flex; align-items:center; gap:16px; }
+    .prompt-num { width:48px; height:48px; background:rgba(255,255,255,0.15); border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:900; color:#c7d2fe; flex-shrink:0; }
+    .prompt-card-title { font-family:'Playfair Display',serif; font-size:20px; font-weight:700; color:#fff; }
+    .prompt-card-tag { font-size:11px; color:#a5b4fc; letter-spacing:2px; text-transform:uppercase; margin-top:3px; }
+    .prompt-card-body { padding:24px 28px; }
+    .prompt-section { margin-bottom:18px; }
+    .prompt-section-label { font-size:10px; font-weight:800; letter-spacing:3px; text-transform:uppercase; color:#6366f1; margin-bottom:6px; }
+    .prompt-section-text { font-size:13px; color:#374151; line-height:1.75; }
+    .prompt-code-box { background:#0f0e1c; border-radius:10px; padding:18px 22px; margin:14px 0; }
+    .prompt-code-label { font-size:9px; font-weight:800; letter-spacing:3px; text-transform:uppercase; color:#6366f1; margin-bottom:10px; }
+    .prompt-code-text { font-family:'Source Code Pro','Courier New',monospace; font-size:12px; color:#e0e7ff; line-height:1.8; white-space:pre-wrap; word-break:break-word; }
+    .prompt-variable { color:#22d3ee; font-weight:600; }
+    .prompt-tip { background:linear-gradient(135deg,#f0fdf4,#dcfce7); border-left:4px solid #22c55e; border-radius:0 10px 10px 0; padding:14px 18px; margin:14px 0; }
+    .prompt-tip-label { font-size:10px; font-weight:800; letter-spacing:3px; text-transform:uppercase; color:#15803d; margin-bottom:5px; }
+    .prompt-tip p { font-size:13px; color:#14532d; line-height:1.7; margin:0; }
+    .prompt-error { background:linear-gradient(135deg,#fff7ed,#ffedd5); border-left:4px solid #f97316; border-radius:0 10px 10px 0; padding:14px 18px; margin:14px 0; }
+    .prompt-error-label { font-size:10px; font-weight:800; letter-spacing:3px; text-transform:uppercase; color:#c2410c; margin-bottom:5px; }
+    .prompt-error p { font-size:13px; color:#7c2d12; line-height:1.7; margin:0; }
+    .prompt-example { background:#f5f3ff; border-radius:10px; padding:16px 18px; margin:14px 0; }
+    .prompt-example-label { font-size:10px; font-weight:800; letter-spacing:3px; text-transform:uppercase; color:#7c3aed; margin-bottom:5px; }
+    .prompt-example p { font-size:13px; color:#2e1065; line-height:1.7; margin:0; }
+
+    /* CALLOUTS */
+    .pdf-highlight { background:#eef2ff; border-left:5px solid #6366f1; padding:16px 20px; border-radius:0 10px 10px 0; margin:22px 0; }
+    .pdf-highlight p { font-size:14px; color:#1e1b4b; line-height:1.75; margin:0; font-style:italic; }
+    .pdf-tip-box { background:#f0fdf4; border-left:5px solid #22c55e; padding:14px 18px; border-radius:0 10px 10px 0; margin:18px 0; }
+    .pdf-tip-box p { font-size:13px; color:#14532d; margin:0; line-height:1.7; }
+    .pdf-warn-box { background:#fffbeb; border-left:5px solid #f59e0b; padding:14px 18px; border-radius:0 10px 10px 0; margin:18px 0; }
+    .pdf-warn-box p { font-size:13px; color:#78350f; margin:0; line-height:1.7; }
+
+    /* LISTS */
+    .pdf-list { margin:14px 0; padding:0; list-style:none; }
+    .pdf-list li { font-size:13.5px; color:#374151; padding:7px 0 7px 28px; position:relative; line-height:1.7; border-bottom:1px solid #f3f4f6; }
+    .pdf-list li:last-child { border-bottom:none; }
+    .pdf-list li::before { content:'▶'; position:absolute; left:0; color:#6366f1; font-size:9px; top:10px; }
+    .pdf-numlist { margin:14px 0; padding:0; list-style:none; }
+    .pdf-numlist li { font-size:13.5px; color:#374151; padding:9px 0 9px 44px; position:relative; line-height:1.7; }
+    .pdf-numlist li .num { position:absolute; left:0; top:7px; width:28px; height:28px; background:#6366f1; color:#fff; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; }
+
+    /* SPECIAL BLOCKS */
+    .pdf-takeaways { background:linear-gradient(135deg,#0f0e1c,#1e1b4b); border-radius:14px; padding:28px 32px; margin:32px 0; }
+    .pdf-takeaways-title { font-size:11px; font-weight:800; letter-spacing:4px; text-transform:uppercase; color:#a5b4fc; margin-bottom:16px; }
+    .pdf-practice { background:#f5f3ff; border:2px dashed #c4b5fd; border-radius:14px; padding:24px 28px; margin:24px 0; }
+    .pdf-practice-title { font-size:11px; font-weight:800; letter-spacing:4px; text-transform:uppercase; color:#7c3aed; margin-bottom:12px; }
+    .pdf-practice p { font-size:13.5px; color:#2e1065; line-height:1.8; margin:0; }
+
+    /* TOC */
+    .toc-item { display:flex; justify-content:space-between; align-items:baseline; padding:11px 0; border-bottom:1px dotted #d1d5db; }
+    .toc-ch { font-size:13.5px; font-weight:600; color:#1e1b4b; }
+    .toc-desc { font-size:12px; color:#6b7280; margin-top:2px; }
+    .toc-pg { font-size:11px; color:#6366f1; font-weight:700; }
+
+    /* FOOTER */
+    .pdf-footer { position:absolute; bottom:24px; left:80px; right:80px; display:flex; justify-content:space-between; border-top:1px solid #e5e7eb; padding-top:10px; font-size:10px; color:#9ca3af; font-family:'Lato',sans-serif; }
+
+    /* IMAGES */
+    .pdf-img { width:100%; height:220px; object-fit:cover; border-radius:12px; margin:22px 0; display:block; }
+    .pdf-img-sm { width:100%; height:160px; object-fit:cover; border-radius:8px; margin:16px 0; display:block; }
+    .img-wrapper { position:relative; width:100%; }
+    .img-swap-btn { position:absolute; top:10px; right:10px; background:rgba(0,0,0,0.65); color:white; border:1px solid rgba(255,255,255,0.2); border-radius:8px; padding:5px 12px; font-size:11px; cursor:pointer; z-index:10; backdrop-filter:blur(6px); transition:all 0.2s; font-family:'Inter',sans-serif; }
+    .img-swap-btn:hover { background:rgba(99,102,241,0.85); }
+    .page-accent { position:absolute; top:0; right:0; width:200px; height:200px; background:radial-gradient(circle,rgba(99,102,241,0.15) 0%,transparent 70%); pointer-events:none; }
+
+    /* ======= PRINT / PDF (fallback) ======= */
+    @media print {
+      @page { size: letter portrait; margin: 0; }
+      .img-swap-btn { display: none !important; }
+      * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; color-adjust: exact !important; }
+    }
+  </style>
+</head>
+<body class="pb-20">
+<main class="max-w-7xl mx-auto p-5 pt-12">
+  <div class="text-center mb-8">
+    <div class="inline-flex items-center gap-2 bg-indigo-500/10 border border-indigo-500/20 rounded-2xl px-5 py-2 mb-5">
+      <span class="text-xl">📚</span>
+      <span class="text-indigo-300 font-semibold text-xs tracking-widest uppercase">Escritor IA de eBooks Best-Seller</span>
+    </div>
+    <h1 class="text-5xl font-black tracking-tight mb-2">Libros de <span class="gradient-text">40–60 páginas</span> reales</h1>
+    <p class="text-neutral-400 max-w-xl mx-auto text-sm">Pega tu brief completo. La IA adopta el rol de autor experto y escribe sección por sección sin truncar ni perder el hilo.</p>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div class="lg:col-span-4 space-y-4">
+      <div class="bg-neutral-900 border border-neutral-800 rounded-2xl p-5">
+        <h2 class="text-xs font-bold uppercase tracking-widest text-neutral-600 mb-3">🔑 API Keys</h2>
+        <div class="space-y-2">
+          <textarea id="geminiKeys" rows="5" class="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs focus:outline-none text-neutral-400 font-mono" placeholder="Pega tus llaves de Gemini aquí (una por línea)"></textarea>
+          <input type="password" id="openrouterKey" value="" class="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs focus:outline-none text-neutral-400" placeholder="OpenRouter Key (Fallback IA Gratis)" />
+          <input type="password" id="unsplashKey" value="" class="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2 text-xs focus:outline-none text-neutral-400" placeholder="Unsplash Key" />
+        </div>
+      </div>
+
+      <div class="bg-neutral-900 border border-neutral-800 rounded-2xl p-5">
+        <h2 class="text-xs font-bold uppercase tracking-widest text-neutral-500 mb-1">📋 Brief del Libro</h2>
+        <p class="text-xs text-neutral-600 mb-3">Pega aquí tu índice o brief completo. La IA lo analizará y escribirá todo el contenido sección por sección.</p>
+        <textarea id="bookBrief" rows="12" class="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2.5 text-xs focus:outline-none focus:ring-2 focus:ring-cyan-500/40 resize-none text-neutral-300 font-mono leading-relaxed" placeholder="Pega aquí tu brief completo, índice detallado, instrucciones de estilo..."></textarea>
+        <button onclick="loadExample()" class="w-full mt-2 bg-neutral-800 hover:bg-neutral-700 text-neutral-300 py-2 rounded-xl text-xs font-medium transition-all">📝 Cargar ejemplo (ChatGPT para Todo)</button>
+      </div>
+
+      <div class="bg-neutral-900 border border-neutral-800 rounded-2xl p-5">
+        <h2 class="text-xs font-bold uppercase tracking-widest text-neutral-500 mb-3">⚡ O genera desde tema</h2>
+        <div class="space-y-2">
+          <input type="text" id="quickTopic" class="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 text-white" placeholder="Ej: Nutrición para deportistas..." />
+          <select id="depth" class="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-3 py-2.5 text-sm text-white focus:outline-none">
+            <option value="6">Sólido (6 caps · ~35 pág.)</option>
+            <option value="9" selected>Completo (9 caps · ~45 pág.)</option>
+            <option value="12">Extenso (12 caps · ~60 pág.)</option>
+          </select>
+        </div>
+      </div>
+
+      <button id="btnGenerate" onclick="startGeneration()" class="w-full bg-gradient-to-r from-indigo-600 to-cyan-500 hover:opacity-90 disabled:opacity-40 text-white font-black py-4 rounded-2xl text-sm transition-all shadow-xl shadow-indigo-500/20 flex items-center justify-center gap-2">
+        <span id="btnIcon">⚡</span> <span id="btnText">Escribir eBook Completo</span>
+      </button>
+
+      <div id="progressPanel" class="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 hidden">
+        <div class="flex justify-between items-center mb-2">
+          <h2 class="text-xs font-bold uppercase tracking-widest text-neutral-500">📊 Progreso</h2>
+          <span id="progressPct" class="text-xs text-indigo-400 font-bold">0%</span>
+        </div>
+        <div class="h-2 bg-neutral-800 rounded-full overflow-hidden mb-3">
+          <div id="progressBar" class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 rounded-full transition-all duration-500" style="width:0%"></div>
+        </div>
+        <div id="stepLog" class="space-y-1 max-h-52 overflow-y-auto"></div>
+      </div>
+
+      <div id="downloadPanel" class="bg-neutral-900 border border-neutral-800 rounded-2xl p-5 hidden">
+        <div id="bookStats" class="text-xs text-neutral-500 mb-3"></div>
+        <button onclick="downloadPDF()" id="dlBtn" class="w-full bg-white hover:bg-neutral-100 text-black font-bold py-3.5 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg">
+          📥 Descargar PDF Premium
+        </button>
+        <button onclick="clearSavedBook()" class="w-full mt-3 bg-red-900/20 hover:bg-red-900/40 text-red-400 border border-red-900/50 font-medium py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2">
+          🗑️ Borrar y empezar nuevo
+        </button>
+        <p class="text-xs text-neutral-700 mt-3 text-center">Haz clic en las fotos para cambiarlas antes de descargar</p>
+      </div>
+    </div>
+
+    <div class="lg:col-span-8 bg-neutral-900 border border-neutral-800 rounded-2xl flex flex-col overflow-hidden" style="min-height:600px;">
+      <div class="flex items-center justify-between px-5 py-3 border-b border-neutral-800 flex-shrink-0">
+        <h2 class="text-sm font-bold text-neutral-300">📖 Vista Previa</h2>
+        <span id="pageCountLabel" class="text-xs text-neutral-600"></span>
+      </div>
+      <div id="preview-container" class="flex-1 p-4">
+        <div id="emptyState" class="flex flex-col items-center justify-center py-24 text-center">
+          <div class="text-7xl mb-5 opacity-10">📚</div>
+          <p class="text-neutral-600 font-medium">Tu eBook de 40–60 páginas</p>
+          <p class="text-neutral-700 text-sm mt-1">aparecerá aquí mientras la IA escribe capítulo por capítulo</p>
+        </div>
+        <div id="book-content" class="hidden" style="transform-origin:top center; transform:scale(0.57); width:816px; margin:0 auto;"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- IMAGE SWAP MODAL -->
+<div id="imgModal" class="fixed inset-0 bg-black/85 flex items-center justify-center z-50 hidden p-8 backdrop-blur-sm">
+  <div class="bg-neutral-900 border border-neutral-700 rounded-2xl p-6 w-full max-w-lg shadow-2xl">
+    <h3 class="font-bold text-base mb-4">🔄 Cambiar imagen</h3>
+    <input type="text" id="imgSearchInput" oninput="debounceSearch()" class="w-full bg-neutral-950 border border-neutral-800 rounded-xl px-4 py-3 text-sm text-white mb-3 focus:outline-none focus:ring-2 focus:ring-indigo-500/50" placeholder="Busca en inglés: healthy food, technology, work..." />
+    <div id="imgPreviewRow" class="grid grid-cols-3 gap-2 mb-4 min-h-[80px]">
+      <div class="col-span-3 flex items-center justify-center text-xs text-neutral-600 py-4">Escribe para buscar imágenes</div>
+    </div>
+    <div class="flex gap-3">
+      <button onclick="swapImageConfirm()" class="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl text-sm">Aplicar</button>
+      <button onclick="closeModal()" class="flex-1 bg-neutral-800 hover:bg-neutral-700 text-white py-2.5 rounded-xl text-sm">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// =================== GLOBALS ===================
+let bookTitle = '', bookSubtitle = '';
+let currentImgId = null, selectedNewImgUrl = null, searchDebounce = null;
+let currentGeminiKeyIndex = 0;
+
+// =================== UTILS ===================
+async function fetchWithTimeout(resource, options = {}) {
+  const { timeout = 35000 } = options;
+  const controller = new AbortController();
+  const id = setTimeout(() => controller.abort(), timeout);
+  const response = await fetch(resource, { ...options, signal: controller.signal });
+  clearTimeout(id);
+  return response;
+}
+
+async function callGemini(prompt, temp, retries = 7, triedKeys = 1) {
+  temp = temp || 0.85;
+  const orKey = document.getElementById('openrouterKey').value.trim();
+  const keys = document.getElementById('geminiKeys').value.split('\n').map(k => k.trim()).filter(k => k);
+  if (keys.length === 0) throw new Error('No hay llaves de Gemini configuradas.');
+  
+  const currentKey = keys[currentGeminiKeyIndex % keys.length];
+  
+  try {
+    const res = await fetchWithTimeout('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.6-flash:generateContent?key=' + currentKey, {
+      method: 'POST', headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({
+        contents: [{parts: [{text: prompt}]}],
+        generationConfig: {temperature: temp, maxOutputTokens: 8192}
+      }),
+      timeout: 35000
+    });
+    
+    if (!res.ok) {
+      const e = await res.json();
+      const errMsg = e.error && e.error.message ? e.error.message : res.statusText;
+      
+      if (res.status === 429 || errMsg.toLowerCase().includes('quota') || errMsg.toLowerCase().includes('retry in') || res.status === 400 || res.status === 404) {
+        
+        // ROTAR LLAVE SI HAY MÁS
+        if (triedKeys < keys.length) {
+          currentGeminiKeyIndex = (currentGeminiKeyIndex + 1) % keys.length;
+          addStep(`  🔄 Llave falló (${errMsg}). Rotando a la Llave ` + (currentGeminiKeyIndex + 1) + '...', 'info');
+          return await callGemini(prompt, temp, retries, triedKeys + 1);
+        }
+
+        // OPENROUTER FALLBACK (Solo si todas las llaves de Gemini fallaron)
+        if (orKey) {
+          try {
+            addStep(`  ⚡ Pool de Gemini agotado. Delegando a OpenRouter (Fallback)...`, 'info');
+            return await callOpenRouter(prompt, orKey, temp);
+          } catch (orErr) {
+            addStep(`  ⚠ OpenRouter falló (${orErr.message}).`, 'info');
+          }
+        }
+        
+        // DEFAULT TO WAIT IF ALL FALLBACKS FAILED OR NONE EXIST
+        if (retries > 0) {
+          const match = errMsg.match(/retry in ([0-9.]+)s/i);
+          let waitTime = match ? parseFloat(match[1]) * 1000 : 30000;
+          waitTime += 2000;
+          addStep(`  ⏳ Todos los agentes ocupados. Esperando ${Math.round(waitTime/1000)}s para reintentar...`, 'info');
+          await new Promise(r => setTimeout(r, waitTime));
+          currentGeminiKeyIndex = (currentGeminiKeyIndex + 1) % keys.length;
+          return await callGemini(prompt, temp, retries - 1, 1);
+        }
+      }
+      throw new Error('Gemini: ' + errMsg);
+    }
+    
+    const d = await res.json();
+    return d.candidates[0].content.parts[0].text.replace(/```json/gi,'').replace(/```/gi,'').trim();
+  } catch (error) {
+    if ((error.name === 'AbortError' || error.message.includes('fetch')) && retries > 0) {
+      addStep(`  ⏳ Timeout de conexión. Reintentando...`, 'info');
+      await new Promise(r => setTimeout(r, 5000));
+      return await callGemini(prompt, temp, retries - 1, triedKeys);
+    }
+    throw error;
+  }
+}
+
+async function callOpenRouter(prompt, key, temp) {
+  const res = await fetchWithTimeout('https://openrouter.ai/api/v1/chat/completions', {
+    method: 'POST', headers: {'Content-Type': 'application/json', 'Authorization': 'Bearer ' + key},
+    body: JSON.stringify({ 
+      model: 'openrouter/free', 
+      temperature: temp, 
+      messages: [
+        {role: 'system', content: 'Eres un asistente experto que devuelve estricta y unicamente JSON valido sin markdown adicional. Manten el formato solicitado rigurosamente.'},
+        {role: 'user', content: prompt}
+      ],
+      response_format: { type: 'json_object' }
+    }),
+    timeout: 35000
+  });
+  if (!res.ok) {
+    const err = await res.json();
+    throw new Error(err.error && err.error.message ? err.error.message : res.statusText);
+  }
+  const d = await res.json();
+  return d.choices[0].message.content.replace(/```json/gi,'').replace(/```/gi,'').trim();
+}
+
+function repairJSON(str) {
+  str = str.replace(/```json/gi,'').replace(/```/gi,'').trim();
+  try { JSON.parse(str); return str; } catch(e) {}
+  // Fix trailing commas
+  str = str.replace(/,(\s*[}\]])/g, '$1');
+  // Close open structures
+  let depth = 0, inString = false, escape = false;
+  for (let i = 0; i < str.length; i++) {
+    const c = str[i];
+    if (escape) { escape = false; continue; }
+    if (c === '\\' && inString) { escape = true; continue; }
+    if (c === '"') { inString = !inString; continue; }
+    if (inString) continue;
+    if (c === '{' || c === '[') depth++;
+    if (c === '}' || c === ']') depth--;
+  }
+  if (inString) str += '"';
+  str = str.replace(/,(\s*[}\]])/g, '$1');
+  const closings = ['}', ']'];
+  let tries = 0;
+  while (depth > 0 && tries < 20) {
+    str += '}'; depth--; tries++;
+    str = str.replace(/,(\s*[}\]])/g, '$1');
+  }
+  try { JSON.parse(str); return str; } catch(e) {
+    return '{"coverKeyword":"book","blocks":[{"type":"p","text":"Error de generacion. Intenta de nuevo."}]}';
+  }
+}
+
+async function fetchImg(kw, uk) {
+  try {
+    const r = await fetch('https://api.unsplash.com/search/photos?query=' + encodeURIComponent(kw) + '&per_page=1&orientation=landscape', {headers: {Authorization: 'Client-ID ' + uk}});
+    const d = await r.json();
+    return d.results && d.results.length ? d.results[0].urls.regular : 'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?q=80&w=1600&auto=format&fit=crop';
+  } catch { return 'https://images.unsplash.com/photo-1481627834876-b7833e8f5570?q=80&w=1600&auto=format&fit=crop'; }
+}
+
+function addStep(txt, st) {
+  st = st || 'active';
+  const log = document.getElementById('stepLog');
+  const id = 's' + Date.now() + Math.random();
+  const icons = {done:'✅', active:'⏳', error:'❌', info:'📌'};
+  const cls = {done:'text-green-400', active:'text-indigo-300', error:'text-red-400', info:'text-neutral-400'};
+  const div = document.createElement('div');
+  div.id = id;
+  div.className = 'flex items-start gap-2 py-1 px-2 rounded-lg text-xs' + (st === 'active' ? ' bg-indigo-500/10' : '');
+  div.innerHTML = '<span class="' + (cls[st]||cls.active) + ' mt-0.5 flex-shrink-0">' + (icons[st]||'⏳') + '</span><span class="' + (cls[st]||cls.active) + '">' + txt + '</span>';
+  log.appendChild(div); log.scrollTop = log.scrollHeight; return id;
+}
+function updateStep(id, txt, st) {
+  const el = document.getElementById(id); if (!el) return;
+  const icons = {done:'✅', active:'⏳', error:'❌', info:'📌'};
+  const cls = {done:'text-green-400', active:'text-indigo-300', error:'text-red-400', info:'text-neutral-400'};
+  el.className = 'flex items-start gap-2 py-1 px-2 rounded-lg text-xs' + (st === 'active' ? ' bg-indigo-500/10' : '');
+  el.innerHTML = '<span class="' + (cls[st]||cls.done) + ' mt-0.5 flex-shrink-0">' + (icons[st]||'✅') + '</span><span class="' + (cls[st]||cls.done) + '">' + txt + '</span>';
+}
+function setProgress(pct) {
+  document.getElementById('progressBar').style.width = pct + '%';
+  document.getElementById('progressPct').innerText = Math.round(pct) + '%';
+}
+
+// =================== RENDER ===================
+function mkImg(src, id, kw) {
+  return '<div class="img-wrapper"><img id="' + id + '" src="' + src + '" crossorigin="anonymous" class="pdf-img" /><button class="img-swap-btn" onclick="openModal(\'' + id + '\',\'' + encodeURIComponent(kw||'') + '\')">🔄 Foto</button></div>';
+}
+
+function renderCover(title, subtitle, coverImg) {
+  var imgBg = coverImg ? '<div style="position:absolute;inset:0;overflow:hidden;"><img src="' + coverImg + '" crossorigin="anonymous" style="width:100%;height:100%;object-fit:cover;opacity:0.1;" /><div style="position:absolute;inset:0;background:linear-gradient(160deg,rgba(5,5,15,0.97)0%,rgba(12,12,46,0.92)50%,rgba(8,8,20,0.97)100%);"></div></div>' : '';
+  return '<div class="pdf-page pdf-cover">' + imgBg + '<div style="position:relative;z-index:2;text-align:center;width:100%;"><div style="width:48px;height:3px;background:linear-gradient(90deg,#6366f1,#22d3ee);border-radius:2px;margin:0 auto 36px;"></div><div class="cv-subtitle">eBook Premium</div><div class="cv-title">' + title + '</div><div style="font-size:17px;color:rgba(255,255,255,0.5);line-height:1.6;margin-top:12px;font-style:italic;">' + (subtitle||'') + '</div><div style="width:80%;height:1px;background:rgba(255,255,255,0.08);margin:40px auto;"></div><div class="cv-badge">Edición Premium · ' + new Date().getFullYear() + '</div></div></div>';
+}
+
+function renderTOC(sections, title) {
+  var rows = sections.map(function(s, i) {
+    return '<div class="toc-item"><div><div class="toc-ch">' + s.tocEntry + '</div><div class="toc-desc">' + (s.summary||'') + '</div></div><div class="toc-pg">' + (i * 4 + 3) + '</div></div>';
+  }).join('');
+  return '<div class="pdf-page pdf-toc"><div style="margin-bottom:4px;font-size:10px;font-weight:800;letter-spacing:5px;text-transform:uppercase;color:#6366f1;">Contenido</div><h1 style="font-family:\'Playfair Display\',serif;font-size:36px;font-weight:900;color:#0f0e1c;margin-bottom:6px;line-height:1.2;">' + title + '</h1><div style="width:48px;height:3px;background:linear-gradient(90deg,#6366f1,#22d3ee);border-radius:2px;margin:16px 0 28px 0;"></div>' + rows + '<div class="pdf-footer"><span>' + title + '</span><span>Índice</span></div></div>';
+}
+
+function renderChapterOpener(sec, idx) {
+  var isIntro = sec.type === 'intro';
+  var isConclusion = sec.type === 'conclusion';
+  var label = isIntro ? 'Introducción' : isConclusion ? 'Conclusión' : 'Capítulo ' + idx;
+  var numHtml = (!isIntro && !isConclusion) ? '<div class="ch-num" style="font-family:\'Playfair Display\',serif;">0' + idx + '</div>' : '';
+  return '<div class="pdf-page pdf-chapter-opener"><div class="page-accent"></div>' + numHtml + '<div class="ch-label">' + label + '</div><div class="ch-title">' + sec.title + '</div><div class="ch-desc">' + (sec.summary||'') + '</div><div style="position:absolute;bottom:40px;left:80px;right:80px;display:flex;justify-content:space-between;border-top:1px solid rgba(255,255,255,0.1);padding-top:14px;"><span style="font-size:10px;color:rgba(255,255,255,0.3);letter-spacing:2px;">' + bookTitle.substring(0,40) + '</span><span style="font-size:10px;color:rgba(255,255,255,0.3);">' + label + '</span></div></div>';
+}
+
+function renderContentPage(sec, content, pgNum) {
+  var label = sec.type === 'intro' ? 'Introducción' : sec.type === 'conclusion' ? 'Conclusión' : 'Capítulo ' + pgNum;
+  return '<div class="pdf-page pdf-content">' + content + '<div class="pdf-footer"><span>' + bookTitle + '</span><span>' + label + '</span></div></div>';
+}
+
+function buildBlocks(blocks, chIdx, imgUrl) {
+  var html = '';
+  if (imgUrl) html += mkImg(imgUrl, 'img-' + chIdx + '-main', '');
+  if (!blocks || !blocks.length) return html;
+  var imgCount = 0;
+  blocks.forEach(function(block, bi) {
+    if (!block || !block.type) return;
+    switch(block.type) {
+      case 'h2': html += '<div class="pdf-h2">' + (block.text||'') + '</div>'; break;
+      case 'h3': html += '<div class="pdf-h3">' + (block.text||'') + '</div>'; break;
+      case 'p': html += '<p class="pdf-p">' + (block.text||'') + '</p>'; break;
+      case 'intro-p': html += '<p class="pdf-intro-p">' + (block.text||'') + '</p>'; break;
+      case 'highlight': html += '<div class="pdf-highlight"><p>💡 ' + (block.text||'') + '</p></div>'; break;
+      case 'tip': html += '<div class="pdf-tip-box"><p>✅ <strong>TIP:</strong> ' + (block.text||'') + '</p></div>'; break;
+      case 'warning': html += '<div class="pdf-warn-box"><p>⚠️ <strong>Atención:</strong> ' + (block.text||'') + '</p></div>'; break;
+      case 'keyphrase': html += '<div style="font-size:18px;font-weight:700;color:#4f46e5;border-top:1px solid #e0e7ff;border-bottom:1px solid #e0e7ff;padding:16px 0;margin:24px 0;text-align:center;font-style:italic;">"' + (block.text||'') + '"</div>'; break;
+      case 'divider': html += '<div style="width:48px;height:3px;background:linear-gradient(90deg,#6366f1,#22d3ee);border-radius:2px;margin:24px 0;"></div>'; break;
+      case 'list': {
+        if (block.items && block.items.length) {
+          html += '<ul class="pdf-list">' + block.items.map(function(li) { return '<li>' + li + '</li>'; }).join('') + '</ul>';
+        }
+        break;
+      }
+      case 'numlist': {
+        if (block.items && block.items.length) {
+          html += '<ol class="pdf-numlist">' + block.items.map(function(s, i) { return '<li><span class="num">' + (i+1) + '</span>' + s + '</li>'; }).join('') + '</ol>';
+        }
+        break;
+      }
+      case 'takeaways': {
+        if (block.items && block.items.length) {
+          html += '<div class="pdf-takeaways"><div class="pdf-takeaways-title">✦ Lo más importante</div><ul class="pdf-list">' + block.items.map(function(li) { return '<li style="color:#e0e7ff;border-bottom-color:rgba(255,255,255,0.1);">' + li + '</li>'; }).join('') + '</ul></div>';
+        }
+        break;
+      }
+      case 'practice': html += '<div class="pdf-practice"><div class="pdf-practice-title">🎯 Ponlo en práctica</div><p>' + (block.text||'') + '</p></div>'; break;
+      case 'prompt-card': {
+        var varStyle = function(t) { return (t||'').replace(/\[([^\]]+)\]/g, '<span class="prompt-variable">[$1]</span>'); };
+        html += '<div class="prompt-card"><div class="prompt-card-header"><div class="prompt-num">' + (block.num||bi) + '</div><div><div class="prompt-card-title">' + (block.name||'') + '</div><div class="prompt-card-tag">Prompt ' + (block.num||bi) + '</div></div></div><div class="prompt-card-body">';
+        if (block.purpose) html += '<div class="prompt-section"><div class="prompt-section-label">¿Para qué sirve?</div><div class="prompt-section-text">' + block.purpose + '</div></div>';
+        if (block.when) html += '<div class="prompt-section"><div class="prompt-section-label">¿Cuándo usarlo?</div><div class="prompt-section-text">' + block.when + '</div></div>';
+        html += '<div class="prompt-code-box"><div class="prompt-code-label">📋 Prompt — copia y pega</div><div class="prompt-code-text">' + varStyle(block.prompt||'') + '</div></div>';
+        if (block.explanation) html += '<div class="prompt-section"><div class="prompt-section-label">Por qué funciona</div><div class="prompt-section-text">' + block.explanation + '</div></div>';
+        if (block.customization) html += '<div class="prompt-section"><div class="prompt-section-label">Cómo personalizarlo</div><div class="prompt-section-text">' + block.customization + '</div></div>';
+        if (block.example) html += '<div class="prompt-example"><div class="prompt-example-label">💼 Ejemplo práctico</div><p>' + block.example + '</p></div>';
+        if (block.tip) html += '<div class="prompt-tip"><div class="prompt-tip-label">⭐ Consejo profesional</div><p>' + block.tip + '</p></div>';
+        if (block.errors) html += '<div class="prompt-error"><div class="prompt-error-label">🚫 Errores comunes</div><p>' + block.errors + '</p></div>';
+        html += '</div></div>';
+        break;
+      }
+    }
+  });
+  return html;
+}
+
+// =================== GENERATION ===================
+async function startGeneration() {
+  var geminiKeysStr = document.getElementById('geminiKeys').value.trim();
+  var unsplashKey = document.getElementById('unsplashKey').value.trim();
+  var brief = document.getElementById('bookBrief').value.trim();
+  var quickTopic = document.getElementById('quickTopic').value.trim();
+  var numChapters = parseInt(document.getElementById('depth').value);
+
+  if (!geminiKeysStr) { alert('Introduce al menos una Gemini API Key.'); return; }
+  if (!brief && !quickTopic) { alert('Escribe un tema o pega tu brief.'); return; }
+
+  var btn = document.getElementById('btnGenerate');
+  btn.disabled = true;
+  document.getElementById('btnText').innerText = 'Analizando y escribiendo...';
+  document.getElementById('btnIcon').innerText = '⏳';
+  document.getElementById('progressPanel').classList.remove('hidden');
+  document.getElementById('downloadPanel').classList.add('hidden');
+  document.getElementById('emptyState').classList.add('hidden');
+  document.getElementById('book-content').classList.remove('hidden');
+  document.getElementById('book-content').innerHTML = '';
+  document.getElementById('stepLog').innerHTML = '';
+  setProgress(2);
+
+  try {
+    // STEP 1: Create master plan
+    var s1 = addStep('Analizando el brief y creando el plan maestro...');
+    var masterPrompt;
+    if (brief) {
+      masterPrompt = 'Analiza el siguiente brief de un libro y extrae su estructura en JSON.\n\nBRIEF:\n"""\n' + brief + '\n"""\n\nDevuelve SOLO JSON valido (sin backticks):\n{"title":"Titulo exacto del libro","subtitle":"Subtitulo","coverKeyword":"3 palabras ingles para portada","writingStyle":"Tono y estilo solicitado en el brief (2-3 frases)","audience":"Publico objetivo","sections":[{"type":"intro","tocEntry":"Introduccion: nombre","title":"Titulo de introduccion","summary":"1 frase de que cubre","angle":"Instrucciones especificas del brief para esta seccion","promptNumbers":[]},{"type":"chapter","number":1,"tocEntry":"Capitulo 1: nombre","title":"Titulo exacto","summary":"1 frase de que ensena","angle":"Instrucciones especificas del brief para este capitulo","promptNumbers":[1,2,3]},{"type":"conclusion","tocEntry":"Conclusion: nombre","title":"Titulo conclusion","summary":"1 frase","angle":"Instrucciones del brief para la conclusion","promptNumbers":[]}]}\n\nIMPORTANTE: Extrae TODOS los capitulos, intro y conclusion del brief. No omitas ninguno. Los promptNumbers son los numeros de prompts que el brief asigna a ese capitulo.';
+    } else {
+      masterPrompt = 'Crea el plan maestro para un eBook profesional de ' + numChapters + ' capitulos sobre: "' + quickTopic + '".\n\nDevuelve SOLO JSON valido (sin backticks):\n{"title":"Titulo atractivo","subtitle":"Subtitulo descriptivo","coverKeyword":"3 palabras ingles","writingStyle":"Profesional, cercano y motivador. Frases cortas. Ejemplos practicos.","audience":"Publico interesado en el tema","sections":[{"type":"intro","tocEntry":"Introduccion","title":"Por que esto cambiara tu vida","summary":"Contexto y promesa","angle":"Establece el problema y que aprendera el lector","promptNumbers":[]},{"type":"chapter","number":1,"tocEntry":"Capitulo 1: titulo","title":"Titulo especifico","summary":"Resumen 1 frase","angle":"Que ensena y que problema resuelve","promptNumbers":[]},{"type":"conclusion","tocEntry":"Conclusion","title":"Tu siguiente paso","summary":"Cierre motivador","angle":"Resumen, plan de accion y llamado","promptNumbers":[]}]}';
+    }
+
+    var planJson = await callGemini(masterPrompt, 0.4);
+    var plan = JSON.parse(repairJSON(planJson));
+    if (!plan || !plan.sections || !plan.sections.length) throw new Error("La IA devolvió un esquema incompleto o vacío. Por favor, reintenta (a veces ocurre con los modelos de respaldo gratuitos).");
+    bookTitle = plan.title || 'Tu eBook';
+    bookSubtitle = plan.subtitle || '';
+    updateStep(s1, 'Plan: "' + bookTitle + '" · ' + plan.sections.length + ' secciones', 'done');
+    setProgress(8);
+
+    // Cover + TOC
+    var s2 = addStep('Creando portada...');
+    var coverImg = await fetchImg(plan.coverKeyword || plan.title, unsplashKey);
+    var container = document.getElementById('book-content');
+    container.innerHTML = renderCover(bookTitle, bookSubtitle, coverImg) + renderTOC(plan.sections, bookTitle);
+    updateStep(s2, 'Portada e índice listos', 'done');
+    setProgress(12);
+
+    // STEP 2: Generate each section
+    var chapterSections = plan.sections.filter(function(s) { return s.type === 'chapter'; });
+    var sectionsDone = 0;
+    var chapterNum = 0;
+    var BATCH_SIZE = 3;
+
+    for (var i = 0; i < plan.sections.length; i++) {
+      var sec = plan.sections[i];
+      var pct = 12 + Math.round((sectionsDone / plan.sections.length) * 80);
+      var label = sec.type === 'intro' ? 'Introducción' : sec.type === 'conclusion' ? 'Conclusión' : 'Cap. ' + sec.number;
+      var stepId = addStep('Escribiendo ' + label + ': "' + sec.title + '"...');
+      setProgress(pct);
+
+      var prevSummary = plan.sections.slice(0, i).map(function(s) { return '- ' + s.tocEntry + ': ' + s.summary; }).join('\n');
+      var hasPrompts = sec.promptNumbers && sec.promptNumbers.length > 0;
+      var style = 'ESTILO: ' + plan.writingStyle + '. Tono cercano y motivador. Frases cortas. Párrafos pequeños. Muchos subtítulos y ejemplos concretos. Audiencia: ' + plan.audience + '.';
+      var allBlocks = [];
+
+      if (hasPrompts && sec.promptNumbers.length > BATCH_SIZE) {
+        // BATCHED: intro + prompt batches + closing
+        var introId = addStep('  → Introducción del capítulo...', 'active');
+        var introP = 'Eres autor best-seller del libro "' + bookTitle + '". ' + style + '\nCAPITULO: ' + sec.title + '\n' + sec.angle + '\n' + (prevSummary ? 'Ya cubriste: ' + prevSummary + '. No repetir.' : '') + '\n\nEscribe SOLO la introduccion del capitulo (NO los prompts todavia).\nDevuelve SOLO JSON valido (sin backticks):\n{"coverKeyword":"2 palabras ingles","blocks":[{"type":"intro-p","text":"Apertura impactante..."},{"type":"h2","text":"Subtitulo"},{"type":"p","text":"Contexto detallado..."},{"type":"highlight","text":"Idea clave del capitulo"},{"type":"p","text":"Transicion a los prompts..."}]}';
+        try {
+          var introJson = await callGemini(introP, 0.8);
+          var introData = JSON.parse(repairJSON(introJson));
+          if (!sec.coverKeyword) sec.coverKeyword = introData.coverKeyword;
+          allBlocks = allBlocks.concat(introData.blocks || []);
+        } catch(e) { throw new Error('Falló al generar introducción del capítulo: ' + (e.message || 'Error de parseo JSON')); }
+        updateStep(introId, '  → Intro del capítulo lista', 'done');
+
+        // Prompt batches
+        var batches = [];
+        for (var b = 0; b < sec.promptNumbers.length; b += BATCH_SIZE) {
+          batches.push(sec.promptNumbers.slice(b, b + BATCH_SIZE));
+        }
+        for (var bi = 0; bi < batches.length; bi++) {
+          var batch = batches[bi];
+          var batchId = addStep('  → Prompts ' + batch.join(', ') + '...', 'active');
+          var batchP = 'Eres autor best-seller del libro "' + bookTitle + '". ' + style + '\n\nEscribe EXACTAMENTE los prompts numerados ' + batch.join(', ') + ' del capitulo "' + sec.title + '".\nInstrucciones del capitulo: ' + sec.angle + '\n\nPara CADA prompt, crea un prompt-card completo y muy especifico. El texto del prompt debe ser completo, listo para copiar, con variables en [CORCHETES].\n\nDevuelve SOLO JSON valido (sin backticks):\n{"blocks":[{"type":"prompt-card","num":' + batch[0] + ',"name":"Nombre descriptivo","purpose":"Para que sirve: 2-3 oraciones concretas explicando el problema que resuelve.","when":"3 situaciones reales con profesiones o personas especificas donde usar este prompt.","prompt":"Actua como [ROL ESPECIFICO CON ANOS DE EXPERIENCIA]. Tu objetivo es [TAREA ESPECIFICA Y DETALLADA]. El contexto es: [CONTEXTO DEL USUARIO]. Considera lo siguiente: [RESTRICCION 1], [RESTRICCION 2]. Formatea tu respuesta como: [FORMATO ESPECIFICO].","explanation":"Por que funciona: analiza 3 elementos clave del prompt.","customization":"Lista de 3-4 variables que el lector puede cambiar y como.","example":"Ejemplo real: [Nombre], [profesion], uso este prompt para [situacion] y obtuvo [resultado especifico].","tip":"Un truco especifico no obvio para mejorar los resultados.","errors":"Los 3 errores mas comunes al usar este prompt y como evitarlos."}]}\n\nCrea UN prompt-card por cada numero en: ' + batch.join(', ') + '.';
+          try {
+            var batchJson = await callGemini(batchP, 0.85);
+            var batchData = JSON.parse(repairJSON(batchJson));
+            allBlocks = allBlocks.concat(batchData.blocks || []);
+          } catch(e) {
+            console.warn('batch err', e);
+            addStep('  ⚠ Reintentando prompts ' + batch.join(',') + '...', 'info');
+            try {
+              var retryBatchP = 'Escribe solo los prompts ' + batch.join(', ') + ' del libro "' + bookTitle + '" capitulo "' + sec.title + '". Cada prompt en formato prompt-card. JSON valido, sin backticks: {"blocks":[{"type":"prompt-card","num":' + batch[0] + ',"name":"Nombre","purpose":"Para que sirve","when":"Cuando usarlo","prompt":"Actua como [ROL]. [TAREA].","explanation":"Por que funciona","customization":"Como personalizarlo","example":"Ejemplo: [Nombre] uso este prompt para...","tip":"Consejo","errors":"Errores comunes"}]}';
+              var retryBJson = await callGemini(retryBatchP, 0.6);
+              var retryBData = JSON.parse(repairJSON(retryBJson));
+              allBlocks = allBlocks.concat(retryBData.blocks || []);
+            } catch(e2) { throw new Error('Falló al generar prompts ' + batch.join(',') + ': ' + (e2.message || 'Error de parseo JSON tras reintento')); }
+          }
+          updateStep(batchId, '  → Prompts ' + batch.join(', ') + ' listos', 'done');
+        }
+
+        // Closing
+        var closId = addStep('  → Cierre del capítulo...', 'active');
+        var closP = 'Escribe el cierre del capitulo "' + sec.title + '" del libro "' + bookTitle + '".\nJSON valido sin backticks:\n{"blocks":[{"type":"takeaways","items":["Aprendizaje clave 1 detallado","Aprendizaje 2","Aprendizaje 3","Aprendizaje 4","Aprendizaje 5"]},{"type":"practice","text":"Ejercicio: en los proximos 10 minutos, abre ChatGPT y usa el primer prompt de este capitulo para [situacion especifica concreta]."}]}';
+        try {
+          var closJson = await callGemini(closP, 0.7);
+          var closData = JSON.parse(repairJSON(closJson));
+          allBlocks = allBlocks.concat(closData.blocks || []);
+        } catch(e) { throw new Error('Falló al generar el cierre del capítulo: ' + (e.message || 'Error de parseo JSON')); }
+        updateStep(closId, '  → Capítulo completo', 'done');
+
+      } else {
+        // SINGLE CALL for sections without many prompts
+        var nums = hasPrompts ? 'Desarrolla los prompts: ' + sec.promptNumbers.join(', ') : '';
+        var singleP = 'Eres autor best-seller del libro "' + bookTitle + '". ' + style + '\n\nSECCION: ' + sec.tocEntry + ' - "' + sec.title + '"\n' + sec.angle + '\n' + nums + '\n' + (prevSummary ? 'Contexto previo (NO repetir): ' + prevSummary : '') + '\n\nContenido completo, profundo y practico. Cada prompt con sus 8 sub-secciones completas.\n\nDevuelve SOLO JSON valido (sin backticks):\n{"coverKeyword":"2 palabras ingles","blocks":[{"type":"intro-p","text":"Apertura impactante..."},{"type":"h2","text":"Subtitulo"},{"type":"p","text":"Contenido detallado..."},{"type":"highlight","text":"Idea clave"},{"type":"tip","text":"Consejo practico"},{"type":"list","items":["Punto 1","Punto 2","Punto 3"]},{"type":"prompt-card","num":1,"name":"Nombre","purpose":"...","when":"...","prompt":"Actua como [ROL]...","explanation":"...","customization":"...","example":"...","tip":"...","errors":"..."},{"type":"takeaways","items":["Clave 1","Clave 2","Clave 3","Clave 4","Clave 5"]},{"type":"practice","text":"Ejercicio inmediato..."}]}';
+        try {
+          var secJson = await callGemini(singleP, 0.85);
+          var secData = JSON.parse(repairJSON(secJson));
+          sec.coverKeyword = secData.coverKeyword;
+          allBlocks = secData.blocks || [];
+        } catch(e) {
+          addStep('  ⚠ Reintentando sección...', 'info');
+          try {
+            var retryP = 'Escribe el capitulo "' + sec.title + '" del libro "' + bookTitle + '". Solo texto, sin prompts. JSON simple sin backticks: {"coverKeyword":"keyword","blocks":[{"type":"intro-p","text":"..."},{"type":"h2","text":"..."},{"type":"p","text":"..."},{"type":"highlight","text":"..."},{"type":"takeaways","items":["...","...","..."]},{"type":"practice","text":"..."}]}';
+            var retryJson = await callGemini(retryP, 0.5);
+            var retryData = JSON.parse(repairJSON(retryJson));
+            sec.coverKeyword = retryData.coverKeyword;
+            allBlocks = retryData.blocks || [];
+          } catch(e2) {
+            throw new Error('Falló al generar la sección completa: ' + (e2.message || 'Error de parseo JSON tras reintento'));
+          }
+        }
+      }
+
+      // Render
+      var secImg = await fetchImg(sec.coverKeyword || sec.title, unsplashKey);
+      if (sec.type === 'chapter') chapterNum++;
+      var opener = renderChapterOpener(sec, chapterNum || (sec.type === 'conclusion' ? chapterSections.length + 1 : 0));
+      var content = buildBlocks(allBlocks, i, secImg);
+      container.innerHTML += opener + renderContentPage(sec, content, chapterNum);
+      document.getElementById('pageCountLabel').innerText = '~' + ((i+1)*5+2) + ' páginas';
+      sectionsDone++;
+      updateStep(stepId, label + ' completo ✓', 'done');
+      setProgress(12 + Math.round((sectionsDone / plan.sections.length) * 80));
+      // AUTO-SAVE after each section
+      saveProgress(plan.sections.length);
+    }
+
+    // DONE
+    setProgress(100);
+    document.getElementById('bookStats').innerHTML = '<div class="flex flex-wrap gap-3 text-xs mb-1"><span class="text-indigo-400">📖 ' + plan.sections.length + ' secciones</span><span class="text-cyan-400">📄 ~' + (plan.sections.length * 5 + 2) + ' páginas</span><span class="text-green-400">✅ Completado</span></div>';
+    document.getElementById('downloadPanel').classList.remove('hidden');
+    addStep('¡eBook completo y listo para descargar! 🎉', 'done');
+    // FINAL SAVE
+    saveProgress(plan.sections.length);
+
+  } catch(e) {
+    console.error(e);
+    addStep('Error: ' + e.message, 'error');
+    alert('Error al generar: ' + e.message);
+  } finally {
+    btn.disabled = false;
+    document.getElementById('btnText').innerText = 'Escribir eBook Completo';
+    document.getElementById('btnIcon').innerText = '⚡';
+  }
+}
+
+// =================== PERSISTENCE ===================
+function saveProgress(totalSections) {
+  try {
+    var container = document.getElementById('book-content');
+    var pages = document.getElementById('pageCountLabel').innerText;
+    localStorage.setItem('ebook_title', bookTitle);
+    localStorage.setItem('ebook_subtitle', bookSubtitle);
+    localStorage.setItem('ebook_html', container.innerHTML);
+    localStorage.setItem('ebook_pages', pages);
+    localStorage.setItem('ebook_saved_at', new Date().toISOString());
+  } catch(e) { console.warn('localStorage save failed:', e); }
+}
+
+function restoreIfSaved() {
+  try {
+    var savedHtml = localStorage.getItem('ebook_html');
+    var savedTitle = localStorage.getItem('ebook_title');
+    var savedAt = localStorage.getItem('ebook_saved_at');
+    if (!savedHtml || !savedTitle) return;
+    
+    bookTitle = savedTitle;
+    bookSubtitle = localStorage.getItem('ebook_subtitle') || '';
+    var pages = localStorage.getItem('ebook_pages') || '';
+    
+    var container = document.getElementById('book-content');
+    container.innerHTML = savedHtml;
+    container.classList.remove('hidden');
+    document.getElementById('emptyState').classList.add('hidden');
+    document.getElementById('pageCountLabel').innerText = pages;
+    
+    var savedDate = new Date(savedAt).toLocaleTimeString('es', {hour:'2-digit', minute:'2-digit'});
+    document.getElementById('bookStats').innerHTML = '<div class="flex flex-wrap gap-3 text-xs mb-1"><span class="text-green-400">✅ Libro restaurado</span><span class="text-neutral-500">Guardado a las ' + savedDate + '</span></div>';
+    document.getElementById('downloadPanel').classList.remove('hidden');
+    
+    // Show restore banner
+    var banner = document.getElementById('restoreBanner');
+    if (banner) banner.classList.remove('hidden');
+  } catch(e) { console.warn('localStorage restore failed:', e); }
+}
+
+function clearSavedBook() {
+  localStorage.removeItem('ebook_html');
+  localStorage.removeItem('ebook_title');
+  localStorage.removeItem('ebook_subtitle');
+  localStorage.removeItem('ebook_pages');
+  localStorage.removeItem('ebook_saved_at');
+  document.getElementById('book-content').innerHTML = '';
+  document.getElementById('book-content').classList.add('hidden');
+  document.getElementById('emptyState').classList.remove('hidden');
+  document.getElementById('downloadPanel').classList.add('hidden');
+  document.getElementById('pageCountLabel').innerText = '';
+  var banner = document.getElementById('restoreBanner');
+  if (banner) banner.classList.add('hidden');
+  bookTitle = ''; bookSubtitle = '';
+}
+
+// =================== IMAGE SWAP ===================
+function openModal(imgId, kw) {
+  currentImgId = imgId; selectedNewImgUrl = null;
+  document.getElementById('imgSearchInput').value = decodeURIComponent(kw || '');
+  document.getElementById('imgPreviewRow').innerHTML = '<div class="col-span-3 flex items-center justify-center text-xs text-neutral-600 py-4">Escribe para buscar</div>';
+  document.getElementById('imgModal').classList.remove('hidden');
+  if (kw) previewImages();
+}
+function closeModal() { document.getElementById('imgModal').classList.add('hidden'); currentImgId = null; selectedNewImgUrl = null; }
+function debounceSearch() { clearTimeout(searchDebounce); searchDebounce = setTimeout(previewImages, 600); }
+
+async function previewImages() {
+  var kw = document.getElementById('imgSearchInput').value.trim();
+  var uk = document.getElementById('unsplashKey').value.trim();
+  if (!kw) return;
+  var row = document.getElementById('imgPreviewRow');
+  row.innerHTML = '<div class="col-span-3 text-center text-xs text-indigo-400 py-3 animate-pulse">Buscando...</div>';
+  try {
+    var r = await fetch('https://api.unsplash.com/search/photos?query=' + encodeURIComponent(kw) + '&per_page=6&orientation=landscape', {headers: {Authorization: 'Client-ID ' + uk}});
+    var d = await r.json();
+    if (!d.results || !d.results.length) { row.innerHTML = '<div class="col-span-3 text-xs text-neutral-600 py-2 text-center">Sin resultados</div>'; return; }
+    row.innerHTML = d.results.map(function(r) { return '<img src="' + r.urls.small + '" onclick="selectImg(\'' + r.urls.regular + '\',this)" class="w-full h-20 object-cover rounded-lg cursor-pointer border-2 border-transparent hover:border-indigo-500 transition-all" />'; }).join('');
+  } catch(e) { row.innerHTML = '<div class="col-span-3 text-xs text-red-400 py-1 text-center">Error</div>'; }
+}
+
+function selectImg(url, el) {
+  selectedNewImgUrl = url;
+  document.querySelectorAll('#imgPreviewRow img').forEach(function(i) { i.classList.remove('border-indigo-500'); });
+  el.classList.add('border-indigo-500');
+}
+function swapImageConfirm() {
+  if (!selectedNewImgUrl || !currentImgId) { alert('Selecciona una imagen primero.'); return; }
+  var el = document.getElementById(currentImgId);
+  if (el) el.src = selectedNewImgUrl;
+  closeModal();
+}
+
+// =================== PDF DOWNLOAD ===================
+async function downloadPDF() {
+  var bookContent = document.getElementById('book-content');
+  if (!bookContent || !bookContent.innerHTML.trim()) {
+    alert('No hay libro generado aún.'); return;
+  }
+
+  var btn = document.getElementById('dlBtn');
+  btn.innerText = '⏳ Preparando...'; btn.disabled = true;
+
+  try {
+    // 1. Hide ALL body children so nothing interferes with rendering
+    var bodyKids = Array.from(document.body.children);
+    bodyKids.forEach(function(el) {
+      el.setAttribute('data-pdf-od', el.style.display || '');
+      el.style.display = 'none';
+    });
+
+    // 2. Create a render zone — the ONLY visible element on the page
+    var zone = document.createElement('div');
+    zone.id = 'pdf-zone';
+    zone.style.cssText = 'width:816px; margin:0; padding:0;';
+    document.body.appendChild(zone);
+    document.body.style.background = '#ffffff';
+
+    // 3. Collect all pages from the book
+    var pages = bookContent.querySelectorAll('.pdf-page');
+    var total = pages.length;
+
+    var pdf = null;
+    var SCALE = 2;
+    var imgWidthInches = 8.5; // Standard letter width
+
+    // 4. Render each page INDIVIDUALLY and create a custom-height PDF page
+    for (var i = 0; i < total; i++) {
+      btn.innerText = '⏳ ' + (i+1) + '/' + total + ' páginas...';
+
+      // Place only THIS page in the render zone
+      zone.innerHTML = '';
+      var clone = pages[i].cloneNode(true);
+      clone.querySelectorAll('.img-swap-btn').forEach(function(b){ b.remove(); });
+      clone.style.width = '816px';
+      clone.style.margin = '0';
+      zone.appendChild(clone);
+
+      // Let the browser lay it out
+      await new Promise(function(r){ setTimeout(r, 250); });
+
+      // Capture with html2canvas
+      var canvas = await html2canvas(zone, {
+        scale: SCALE,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        width: 816,
+        windowWidth: 816,
+        scrollX: 0, scrollY: 0,
+        backgroundColor: '#ffffff'
+      });
+
+      // Calculate exact height in inches to avoid any cuts or blank spaces
+      var pageHeightInches = (canvas.height * imgWidthInches) / canvas.width;
+
+      if (!pdf) {
+        // Initialize PDF with the exact dimensions of the first page
+        pdf = new jspdf.jsPDF({ unit:'in', format:[imgWidthInches, pageHeightInches], orientation:'portrait' });
+      } else {
+        // Add subsequent pages with their exact dimensions
+        pdf.addPage([imgWidthInches, pageHeightInches], 'portrait');
+      }
+
+      pdf.addImage(canvas.toDataURL('image/jpeg', 0.92), 'JPEG', 0, 0, imgWidthInches, pageHeightInches);
+    }
+
+    // 5. Download the PDF
+    pdf.save((bookTitle ? bookTitle.substring(0, 60) : 'eBook') + '.pdf');
+
+  } catch(err) {
+    console.error('PDF error:', err);
+    alert('Error generando PDF: ' + err.message);
+  } finally {
+    // 8. ALWAYS restore the page
+    var z = document.getElementById('pdf-zone');
+    if (z && z.parentNode) z.parentNode.removeChild(z);
+    document.body.style.background = '';
+    Array.from(document.body.children).forEach(function(el) {
+      if (el.hasAttribute('data-pdf-od')) {
+        el.style.display = el.getAttribute('data-pdf-od');
+        el.removeAttribute('data-pdf-od');
+      }
+    });
+    btn.innerText = '📥 Descargar PDF Premium'; btn.disabled = false;
+  }
+}
+
+// =================== EXAMPLE BRIEF ===================
+function loadExample() {
+  document.getElementById('bookBrief').value = 'Actua como un autor best-seller experto en productividad e inteligencia artificial. Escribe un eBook completo titulado:\n\nChatGPT para Todo: 50 Prompts para Estudiar, Trabajar, Organizarte y Ahorrar Horas Cada Semana\n\nESTILO: Cercano, conversacional, motivador y facil de entender. Frases cortas. Parrafos pequenos. Muchos subtitulos y ejemplos. Sin tecnicismos. Para personas que nunca han usado ChatGPT.\n\nIntroduccion: La Habilidad que Todos Necesitaran\n- Por que la IA cambiara la forma de estudiar y trabajar\n- Como usar este libro y sacar el maximo provecho a los prompts\n- La anatomia del prompt perfecto y errores que evitar\n\nCapitulo 1: Haz que ChatGPT Trabaje por Ti\n- Que puede y que no puede hacer ChatGPT. Como escribir mejores instrucciones. La tecnica del rol.\n- Prompts 1, 2, 3, 4, 5: Asistente personal, experto en cualquier tema, respuestas organizadas, mejorar prompts, personalizar nivel\n\nCapitulo 2: Estudia Menos, Aprende Mas\n- Tecnicas de estudio con IA\n- Prompts 6, 7, 8, 9, 10, 11, 12, 13: Explicar como si tuviera 10 anos, resumir documentos, preguntas de examen, plan de estudio, fichas, formulas, idiomas, ejemplos practicos\n\nCapitulo 3: Trabaja Mas Inteligente\n- Automatizacion, correos, informes, productividad\n- Prompts 14, 15, 16, 17, 18, 19, 20, 21: Correos profesionales, mensajes dificiles, informes, reuniones, prioridades, cronogramas, listas, procedimientos\n\nCapitulo 4: Escribe Como un Profesional\n- Prompts 22, 23, 24, 25, 26, 27, 28, 29: Ortografia, redaccion, texto profesional, persuasivo, resumir, expandir, traducir, cambiar estilo\n\nCapitulo 5: Organiza Tu Vida\n- Prompts 30, 31, 32, 33, 34, 35, 36, 37: Rutina, semana, prioridades, listas, metas, proyectos, recordatorios, decisiones\n\nCapitulo 6: Los 13 Prompts que Usaras Toda la Vida\n- Prompts 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50: Ideas, lluvia de ideas, presentaciones, discursos, entrevistas, conversaciones dificiles, noticias, documentos, tablas, plantillas, automatizar, flujos de trabajo, crear el prompt perfecto\n\nConclusión: Plan de accion de 7 dias y llamado a la accion\n\nFORMATO PARA CADA PROMPT (8 sub-secciones obligatorias):\n1. Para que sirve\n2. Cuando usarlo\n3. Prompt completo con variables en [CORCHETES]\n4. Por que funciona\n5. Como personalizarlo\n6. Ejemplo practico con resultado\n7. Consejo profesional\n8. Errores comunes';
+}
+
+document.getElementById('imgModal').addEventListener('click', function(e) { if (e.target === e.currentTarget) closeModal(); });
+
+// Restore saved book on page load
+window.addEventListener('load', function() {
+  restoreIfSaved();
+});
+</script>
+</body>
+</html>
